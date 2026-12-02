@@ -159,6 +159,23 @@ function showAnnouncement(text) {
    Behaviour: opens at the top, unless the link deliberately points to a section
    (e.g. menu page -> "Reserve"), in which case it lands exactly on that section.
    Pressing Back (e.g. from the menu page) returns to exactly where the visitor was. */
+/* Menu-link jumps are instant (no scrolling animation). This runs once right
+   after the jump and only moves the page if something above shifted it off
+   target; when the jump was already exact, nothing visibly happens. */
+function holdOnTarget(el) {
+  let userMoved = false;
+  const stop = () => { userMoved = true; };
+  ["wheel", "touchstart", "keydown", "mousedown"].forEach((ev) =>
+    window.addEventListener(ev, stop, { once: true, passive: true })
+  );
+  [60, 200, 600].forEach((ms) =>
+    setTimeout(() => {
+      if (userMoved) return;
+      if (Math.abs(el.getBoundingClientRect().top) > 4) el.scrollIntoView({ behavior: "instant", block: "start" });
+    }, ms)
+  );
+}
+
 function initStartPosition() {
   if (!document.body.classList.contains("page-home")) return; // menu page has its own logic
   if ("scrollRestoration" in history) history.scrollRestoration = "manual";
@@ -197,6 +214,8 @@ function initStartPosition() {
   window.addEventListener("load", () => {
     place();                    // images are in, layout has settled
     setTimeout(place, 400);     // catch late layout shifts
+    setTimeout(place, 1000);
+    setTimeout(place, 1800);
     setTimeout(() => {          // keep the address bar clean so a reload starts at the top
       if (location.hash) history.replaceState(null, "", location.pathname + location.search);
     }, 700);
@@ -210,7 +229,8 @@ function initStartPosition() {
     const el = id ? document.getElementById(id) : null;
     if (!el) return;
     e.preventDefault();
-    el.scrollIntoView();
+    el.scrollIntoView({ behavior: "instant", block: "start" }); // instant jump, no animation
+    holdOnTarget(el);
     if (id === "main") { el.setAttribute("tabindex", "-1"); el.focus({ preventScroll: true }); }
     history.replaceState(null, "", location.pathname + location.search);
   });
@@ -659,41 +679,6 @@ async function initFavorites() {
     </a>`).join("");
 }
 
-/* ---------- Image viewer (tap a menu photo to enlarge) ---------- */
-function openImageViewer(img) {
-  if (!img) return;
-  let viewer = document.getElementById("img-viewer");
-  if (!viewer) {
-    viewer = document.createElement("div");
-    viewer.id = "img-viewer";
-    viewer.className = "img-viewer";
-    viewer.setAttribute("role", "dialog");
-    viewer.setAttribute("aria-modal", "true");
-    viewer.setAttribute("aria-label", "Enlarged photo");
-    viewer.innerHTML = '<button type="button" class="img-viewer-close" aria-label="Close photo">&times;</button><figure><img alt=""><figcaption></figcaption></figure>';
-    document.body.appendChild(viewer);
-    viewer.addEventListener("click", closeImageViewer); // tap anywhere to close
-    document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeImageViewer(); });
-  }
-  viewer._lastFocus = document.activeElement;
-  const big = viewer.querySelector("img");
-  big.src = img.currentSrc || img.src;
-  big.alt = img.alt || "";
-  viewer.querySelector("figcaption").textContent = img.alt || "";
-  viewer.classList.add("is-open");
-  document.body.style.overflow = "hidden";
-  viewer.querySelector(".img-viewer-close").focus();
-}
-
-function closeImageViewer() {
-  const viewer = document.getElementById("img-viewer");
-  if (!viewer || !viewer.classList.contains("is-open")) return;
-  viewer.classList.remove("is-open");
-  viewer.querySelector("img").removeAttribute("src");
-  document.body.style.overflow = "";
-  if (viewer._lastFocus && viewer._lastFocus.focus) viewer._lastFocus.focus();
-}
-
 /* ---------- 10. Footer year ---------- */
 function initFooterYear() {
   const el = document.querySelector("#footer-year");
@@ -722,7 +707,6 @@ function initTasteShowcase() {
   cards.forEach((card) => {
     card.addEventListener("click", (e) => {
       e.preventDefault();
-      if (e.target.closest("figure")) { openImageViewer(card.querySelector("img")); return; }
       const row = document.getElementById(card.getAttribute("href").slice(1));
       if (!row) return;
       row.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "center" });
